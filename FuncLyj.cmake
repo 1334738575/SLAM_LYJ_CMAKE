@@ -199,7 +199,7 @@ function(Find_Items dir DIRS)
         if(IS_DIRECTORY ${ITEM})
             get_filename_component(DIR_NAME ${ITEM} NAME) # 获取目录名称
 
-            if("${DIR_NAME}" STREQUAL "build")
+            if("${DIR_NAME}" MATCHES "^build")
                 message("skip build directory!")
             elseif("${DIR_NAME}" STREQUAL "example")
                 message("skip example directory!")

@@ -1,0 +1,86 @@
+function(slam_import_module target)
+    # Do not cache an automatically selected directory across prefix changes.
+    set(auto_package OFF)
+    if(NOT ${target}_DIR)
+        set(auto_package ON)
+    endif()
+    find_package(${target} CONFIG REQUIRED
+        PATHS ${ARGN} NO_DEFAULT_PATH)
+    if(NOT TARGET ${target} AND TARGET ${target}::${target})
+        add_library(${target} ALIAS ${target}::${target})
+    endif()
+    get_target_property(kind ${target} TYPE)
+    if(NOT kind STREQUAL "SHARED_LIBRARY")
+        message(FATAL_ERROR "${target} must be a shared library")
+    endif()
+    message(STATUS "${target} - prebuilt (${${target}_DIR})")
+    if(auto_package)
+        unset(${target}_DIR CACHE)
+    endif()
+endfunction()
+
+# The same target name and usage requirements are available in both modes.
+function(slam_module key target directory)
+    option(SLAM_LYJ_${key}_FROM_SOURCE "Build ${target} locally instead of loading its CMake package" ON)
+    set(features)
+    foreach(flag IN LISTS ARGN)
+        if(${flag})
+            list(APPEND features "${flag}")
+        endif()
+    endforeach()
+
+    if(SLAM_LYJ_${key}_FROM_SOURCE)
+        message(STATUS "${target} - source (${directory})")
+        add_subdirectory("${directory}")
+        set_target_properties(${target} PROPERTIES
+            SLAM_LYJ_FEATURES "${features}" EXPORT_PROPERTIES SLAM_LYJ_FEATURES)
+    else()
+        slam_import_module(${target} "${SLAM_LYJ_PACKAGE_PATH}/${target}" "${SLAM_LYJ_PACKAGE_PATH}"
+            "${SLAM_LYJ_${key}_PACKAGE}")
+        get_property(saved TARGET ${target} PROPERTY SLAM_LYJ_FEATURES)
+        if(NOT "${saved}" STREQUAL "${features}")
+            message(FATAL_ERROR "${target} was built with [${saved}], current options are [${features}]. "
+                "Match the options or set SLAM_LYJ_${key}_FROM_SOURCE=ON.")
+        endif()
+    endif()
+endfunction()
+
+function(slam_shared_library target)
+    add_library(${target} SHARED ${ARGN})
+    target_compile_features(${target} PUBLIC cxx_std_17)
+    target_include_directories(${target} PUBLIC
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>"
+        "$<INSTALL_INTERFACE:include/${target}>")
+    set_target_properties(${target} PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+    install(TARGETS ${target} EXPORT ${target}Targets
+        RUNTIME DESTINATION bin LIBRARY DESTINATION lib ARCHIVE DESTINATION lib)
+    set(package_dir "lib/cmake/${target}")
+    install(EXPORT ${target}Targets FILE ${target}Config.cmake DESTINATION "${package_dir}")
+    export(EXPORT ${target}Targets FILE "${CMAKE_BINARY_DIR}/${package_dir}/${target}Config.cmake")
+endfunction()
+
+function(slam_headers target)
+    foreach(path IN LISTS ARGN)
+        if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${path}")
+            install(DIRECTORY "${path}" DESTINATION "include/${target}"
+                FILES_MATCHING PATTERN "*.h" PATTERN "*.hpp" PATTERN "*.inl" PATTERN "*.cuh")
+        elseif(IS_ABSOLUTE "${path}")
+            install(FILES "${path}" DESTINATION "include/${target}")
+        else()
+            get_filename_component(subdir "${path}" DIRECTORY)
+            install(FILES "${path}" DESTINATION "include/${target}/${subdir}")
+        endif()
+    endforeach()
+endfunction()
+
+function(slam_program target)
+    add_executable(${target} ${ARGN})
+    add_dependencies(${target} slam_runtime)
+endfunction()
+
+function(slam_example name source)
+    slam_program(${name} "${source}")
+    target_link_libraries(${name} PRIVATE ${ARGN})
+    set_target_properties(${name} PROPERTIES FOLDER "example")
+    add_test(NAME ${name} COMMAND ${name})
+endfunction()

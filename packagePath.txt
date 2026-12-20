@@ -1,29 +1,79 @@
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/../dependencies/Vulkan")
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/../dependencies/Glfw")
+# Top-level dependency and prebuilt module locations. -D values take precedence.
+include_guard(GLOBAL)
+get_filename_component(_slam_root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+set(_deps "${_slam_root}/dependencies")
+if(WIN32 AND NOT IS_DIRECTORY "${_deps}" AND IS_DIRECTORY "${_slam_root}/../codex7/external")
+    get_filename_component(_deps "${_slam_root}/../codex7/external" ABSOLUTE)
+endif()
+set(SLAM_LYJ_DEPS_DIR "${_deps}" CACHE PATH "Third-party installation root")
+get_filename_component(_deps "${SLAM_LYJ_DEPS_DIR}" ABSOLUTE BASE_DIR "${_slam_root}")
+if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT AND CMAKE_SOURCE_DIR STREQUAL _slam_root)
+    set(CMAKE_INSTALL_PREFIX "${_slam_root}/install" CACHE PATH "SLAM module installation directory" FORCE)
+endif()
+set(SLAM_LYJ_PREBUILT_DIR "${_slam_root}/install" CACHE PATH "Installed SLAM modules or a previous build directory")
+get_filename_component(_prebuilt "${SLAM_LYJ_PREBUILT_DIR}" ABSOLUTE BASE_DIR "${_slam_root}")
+# Individual packages can override the common prefix, e.g.
+# set(COMMON_LYJ_DIR ".../lib/cmake/COMMON_LYJ")
+# set(ImageProcess_LYJ_DIR ".../lib/cmake/ImageProcess_LYJ")
+set(SLAM_LYJ_PACKAGE_PATH "${_prebuilt}/lib/cmake")
+set(SLAM_LYJ_VULKAN_PACKAGE "${_slam_root}/SLAM_LYJ_vulkan/install/lib/cmake")
+set(SLAM_LYJ_CUDA_PACKAGE "${_slam_root}/SLAM_LYJ_CUDA/install/lib/cmake")
 
-# set(ZLIB_DIR "${CMAKE_CURRENT_LIST_DIR}/../dependencies/zlib")
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/../dependencies/zlib")
+# Model weights are portable data. The inference libraries and shaders build locally.
+set(LGVK_MOLTENVK_XCFRAMEWORK "$ENV{MOLTENVK_XCFRAMEWORK}" CACHE PATH "Dynamic MoltenVK.xcframework for iOS")
+set(LGVK_MODEL_DIR "${_slam_root}/ImageProcess_LYJ/thirdParty/lightglue_vulkan/models"
+    CACHE PATH "Prepacked SuperPoint, LightGlue, XFeat and ALIKED weights")
+set(LGVK_CHECKPOINT_DIR "" CACHE PATH "Optional root containing SP_LG and XFEAT checkpoints")
 
-# set(LZ4_DIR "${CMAKE_CURRENT_LIST_DIR}/../dependencies/lz4")
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/../dependencies/lz4")
-# set(LZ4_DIR "${CMAKE_CURRENT_LIST_DIR}/../dependencies/lz4/lib/cmake/lz4")
+list(APPEND CMAKE_PREFIX_PATH
+    "${_deps}" "${_deps}/eigen-prefix" "${_deps}/Eigen"
+    "${_deps}/libjpeg" "${_deps}/Opencv"
+    "${_deps}/Boost" "${_deps}/Ceres" "${_deps}/flann" "${_deps}/Glm099/glm"
+    "${_deps}/cJSON" "${_deps}/vtk" "${_deps}/pcl" "${_deps}/pybind11/install"
+    "${_deps}/Glfw" "${_deps}/Qt")
+set(_qt_default "")
+if(MSVC)
+    list(APPEND CMAKE_PREFIX_PATH "${_deps}/opencv-msvc/opencv/build/x64/vc16/lib"
+        "${_deps}/PoseLib/install-msvc" "${_deps}/SiftGPU/install-msvc" "${_deps}/glew/install-msvc")
+    set(_qt_default "$ENV{USERPROFILE}/miniforge3/envs/slam-lyj-qt/Library")
+endif()
+set(SLAM_LYJ_QT_PREFIX "${_qt_default}" CACHE PATH "Qt installation prefix")
+if(APPLE AND NOT CMAKE_CROSSCOMPILING)
+    list(APPEND CMAKE_PREFIX_PATH "/opt/homebrew" "/usr/local"
+        "/opt/homebrew/opt/jpeg-turbo" "/usr/local/opt/jpeg-turbo")
+endif()
+set(SLAM_LYJ_FLANN_INCLUDE "${_deps}/flann/include")
+foreach(package Vulkan Glfw zlib lz4 libpng Glew sqlite3 DBoW3)
+    list(APPEND CMAKE_MODULE_PATH "${_deps}/${package}" "${_deps}/${package}/cmake")
+endforeach()
 
-# set(PNG_DIR "${CMAKE_CURRENT_LIST_DIR}/../dependencies/libpng")
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/../dependencies/libpng")
-# set(PNG_DIR "${CMAKE_CURRENT_LIST_DIR}/../dependencies/libpng/lib/cmake/PNG")
+# Local builds of GLFW and GLM used by Vulkan_LYJ.
+set(SLAM_LYJ_VULKAN_DEPS "${_slam_root}/SLAM_LYJ_vulkan/build-codex7/_deps" CACHE PATH "GLFW and GLM build tree")
+list(APPEND CMAKE_INCLUDE_PATH "${SLAM_LYJ_VULKAN_DEPS}/glfw-src/include" "${SLAM_LYJ_VULKAN_DEPS}/glm-src")
+list(APPEND CMAKE_PROGRAM_PATH "$ENV{VULKAN_SDK}/bin")
+if(WIN32)
+    list(APPEND CMAKE_LIBRARY_PATH "${SLAM_LYJ_VULKAN_DEPS}/glfw-build/src/Release")
+    list(APPEND CMAKE_PROGRAM_PATH "$ENV{VULKAN_SDK}/Bin" "${_deps}/Vulkan121981/SDK121981/Bin")
 
-list(APPEND CMAKE_MODULE_PATH "D:/SLAM_LYJ/dependencies/Glew")
+    # oneMKL NuGet layout and Intel OpenMP runtime.
+    file(GLOB SLAM_LYJ_MKL_DEVEL "${_deps}/intel-mkl-nuget/intelmkl.devel.*/build/native")
+    file(GLOB SLAM_LYJ_MKL_DLLS "${_deps}/intel-mkl-nuget/intelmkl.redist.*/runtimes/win-x64/native/*.dll")
+    set(SLAM_LYJ_OPENMP_HINTS "${_deps}/bin" "$ENV{USERPROFILE}/miniforge3/Lib/site-packages/torch/lib")
+else()
+    list(APPEND CMAKE_LIBRARY_PATH "${SLAM_LYJ_VULKAN_DEPS}/glfw-build/src")
+endif()
 
-set(Boost_DIR "${CMAKE_CURRENT_LIST_DIR}/../dependencies/Boost/lib/cmake/Boost-1.86.0")
-set(glm_DIR "${CMAKE_CURRENT_LIST_DIR}/../dependencies/Glm099/glm/cmake/glm")
-set(Eigen3_DIR "${CMAKE_CURRENT_LIST_DIR}/../dependencies/Eigen/share/eigen3/cmake")
-set(Ceres_DIR "${CMAKE_CURRENT_LIST_DIR}/../dependencies/Ceres/lib/cmake/Ceres")
-set(OpenCV_DIR "${CMAKE_CURRENT_LIST_DIR}/../dependencies/Opencv/lib")
-set(cJSON_DIR "${CMAKE_CURRENT_LIST_DIR}/../dependencies/cJSON/lib/cmake/cJSON")
-set(flann_DIR "${CMAKE_CURRENT_LIST_DIR}/../dependencies/flann/lib/cmake/flann")
-set(VTK_DIR "${CMAKE_CURRENT_LIST_DIR}/../dependencies/vtk/lib/cmake/VTK-9.4")
-set(PCL_DIR "${CMAKE_CURRENT_LIST_DIR}/../dependencies/pcl/cmake")
-set(pybind11_DIR "${CMAKE_CURRENT_LIST_DIR}/../dependencies/pybind11/install/share/cmake/pybind11")
+# Extra search paths for the original examples.
+set(SLAM_LYJ_LEGACY_BIN_DIRS "${SLAM_LYJ_QT_PREFIX}/bin" "${_deps}/Glfw/Dll" "${_deps}/Glew/bin/Release/x64" "${_deps}/Gflags/Lib")
+foreach(package Opencv Ceres Glog libpng zlib flann lz4 libjpeg DBoW3 sqlite3)
+    list(APPEND SLAM_LYJ_LEGACY_BIN_DIRS "${_deps}/${package}/bin")
+endforeach()
+set(_python_env "$ENV{VIRTUAL_ENV}")
+if(NOT _python_env)
+    set(_python_env "$ENV{CONDA_PREFIX}")
+endif()
+set(PYTHON_ENV_ROOT "${_python_env}" CACHE PATH "Python prefix for extensions and embedding")
 
-
-set(SHADERCOMPILER "${CMAKE_CURRENT_LIST_DIR}/../dependencies/Vulkan121981/SDK121981/Bin/glslangValidator.exe")
+if(PROJECT_IS_TOP_LEVEL AND SLAM_LYJ_BUILD_LEGACY)
+    list(APPEND CMAKE_PREFIX_PATH "${SLAM_LYJ_QT_PREFIX}")
+endif()
